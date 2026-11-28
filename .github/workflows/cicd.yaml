@@ -1,0 +1,88 @@
+---
+name: "ci/cd"
+on:
+  push:
+  pull_request:
+    types: [ opened, ready_for_review, reopened, synchronize ]
+
+permissions: { }
+
+jobs:
+  build:
+    if: '! github.event.pull_request.draft'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: "${{ steps.qualify.outputs.version }}"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: Arda-cards/gradle-toolchain-action@v1
+        with:
+          token: "${{ secrets.GITHUB_TOKEN }}"
+      - id: qualify
+        uses: Arda-cards/qualify-build-action@v2
+        with:
+          workflow_name: "context:build"
+      - run: ./gradlew clean build
+  pre-deploy:
+    needs: build
+    if: needs.build.outputs.version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+      pull-requests: read
+    outputs:
+      purpose: "${{ steps.deployment-matrix.outputs.purpose }}"
+      notify_context: ${{ steps.notify.outputs.context }}
+    steps:
+      - name: "Define deployment purposes"
+        id: deployment-matrix
+        run: echo 'purpose=["dev","stage","demo","prod"]' >> "$GITHUB_OUTPUT"
+      - id: notify
+        uses: Arda-cards/deployment-notification-action/post@dna/dna-000
+        with:
+          tracked-purpose: "${{ join(fromJSON(steps.deployment-matrix.outputs.purpose), ',') }}"
+          slack-bot-token: ${{ secrets.SLACK_DEPLOY_BOT_TOKEN }}
+          slack-channel: ${{ vars.SLACK_DEPLOY_CHANNEL }}
+          github-token: ${{ github.token }}
+          version: "${{ needs.build.outputs.version }}"
+  deploy:
+    needs: [ build, pre-deploy ]
+    strategy:
+      max-parallel: 1
+      matrix:
+        purpose: "${{ fromJSON(needs.pre-deploy.outputs.purpose) }}"
+    uses: ./.github/workflows/deploy.yaml
+    with:
+      version: "${{ needs.build.outputs.version }}"
+      purpose: "${{ matrix.purpose }}"
+      notify_context: "${{ needs.pre-deploy.outputs.notify_context }}"
+    secrets:
+      SLACK_DEPLOY_BOT_TOKEN: "${{ secrets.SLACK_DEPLOY_BOT_TOKEN }}"
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+      pull-requests: read
+  post-deploy:
+    needs: [ pre-deploy, deploy ]
+    if: needs.pre-deploy.outputs.notify_context != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+      pull-requests: read
+    steps:
+      - id: notify
+        uses: Arda-cards/deployment-notification-action/announce@dna/dna-000
+        with:
+          slack-bot-token: ${{ secrets.SLACK_DEPLOY_BOT_TOKEN }}
+          github-token: ${{ github.token }}
+          context: ${{ needs.pre-deploy.outputs.notify_context }}
+          slack-channel: ${{ vars.SLACK_PRODUCT_CHANNEL }}

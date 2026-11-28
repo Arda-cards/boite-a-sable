@@ -1,0 +1,66 @@
+---
+name: "Deployment simulation"
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version to simulate"
+        required: true
+        type: string
+      purpose:
+        description: "The purpose to simulate"
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      version:
+        description: "The version to simulate"
+        required: true
+        type: string
+      purpose:
+        description: "The purpose to simulate"
+        required: true
+        type: string
+      notify_context:
+        required: false
+        type: string
+        default: ""
+        description: "Context for the notification actions (empty = no notification)"
+    secrets:
+      SLACK_DEPLOY_BOT_TOKEN:
+        required: false
+
+permissions: { }
+
+jobs:
+  deploy:
+    name: "${{ inputs.purpose }}: ${{ inputs.version }}"
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+      pull-requests: read
+    environment: "${{ inputs.purpose }}"
+    steps:
+      - uses: Arda-cards/deployment-notification-action/update@dna/dna-000
+        if: inputs.notify_context != ''
+        with:
+          slack-bot-token: ${{ secrets.SLACK_DEPLOY_BOT_TOKEN }}
+          github-token: ${{ github.token }}
+          context: ${{ inputs.notify_context }}
+          purpose: "${{ inputs.purpose }}"
+          status: in_progress
+      - name: "Simulate deployment"
+        env:
+          PURPOSE: "${{ inputs.purpose }}"
+          VERSION: "${{ inputs.version }}"
+        run: printf 'Simulated deployment of %s to %s\n' "$VERSION" "$PURPOSE"
+      - uses: Arda-cards/deployment-notification-action/update@dna/dna-000
+        if: ${{ !cancelled() && inputs.notify_context != '' }}
+        with:
+          slack-bot-token: ${{ secrets.SLACK_DEPLOY_BOT_TOKEN }}
+          github-token: ${{ github.token }}
+          context: ${{ inputs.notify_context }}
+          purpose: "${{ inputs.purpose }}"
+          status: ${{ job.status }}
