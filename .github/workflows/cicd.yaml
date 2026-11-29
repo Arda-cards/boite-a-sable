@@ -12,21 +12,27 @@ jobs:
     if: '! github.event.pull_request.draft'
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
     outputs:
-      version: "${{ steps.qualify.outputs.version }}"
+      version: "${{ steps.published-version.outputs.version }}"
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: Arda-cards/gradle-toolchain-action@v1
+      - id: build-pipeline
+        uses: Arda-cards/gradle-build-pipeline-action@v1
         with:
+          docker_registry: ""
+          gpr_user: ""
+          gpr_key: ""
+          helm_registry: ""
           token: "${{ secrets.GITHUB_TOKEN }}"
-      - id: qualify
-        uses: Arda-cards/qualify-build-action@v2
-        with:
-          workflow_name: "context:build"
-      - run: ./gradlew clean build
+      - id: published-version
+        if: steps.build-pipeline.outputs.kind == 'publish'
+        shell: bash
+        run: |
+          version=$(cat build/published-version.txt)
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
   pre-deploy:
     needs: build
     if: needs.build.outputs.version != ''
