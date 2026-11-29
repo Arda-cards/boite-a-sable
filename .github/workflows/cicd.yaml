@@ -14,7 +14,8 @@ jobs:
     permissions:
       contents: write
     outputs:
-      version: "${{ steps.published-version.outputs.version }}"
+      version: >-
+        ${{ steps.published-version.outputs.version || (steps.changelog-version.outputs.status == 'released' && steps.changelog-version.outputs.version || '') }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -33,6 +34,16 @@ jobs:
         run: |
           version=$(cat build/published-version.txt)
           printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - name: "Read release version from changelog"
+        id: changelog-version
+        if: >-
+          steps.build-pipeline.outputs.kind == 'test' &&
+          github.event_name == 'push' &&
+          github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: denisa/clq-action@v1
+        with:
+          changeMap: .github/clq/changemap.json
+          mode: release
   pre-deploy:
     needs: build
     if: needs.build.outputs.version != ''
