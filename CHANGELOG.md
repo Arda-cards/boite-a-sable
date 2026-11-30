@@ -28,6 +28,12 @@ for user `dna` and ticket `45`. This must, of course, be reversed before merging
 
 ### Fixed
 
+- Rely more on standard components
+
+## [0.0.5] - 2026-11-30
+
+### Fixed
+
 - Let's go!
 
 ## [0.0.4] - 2026-11-29

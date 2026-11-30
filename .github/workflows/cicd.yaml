@@ -15,38 +15,34 @@ jobs:
       contents: write
     outputs:
       version: >-
-        ${{ ((github.ref == 'refs/heads/main' && steps.changelog-version.outputs.status == 'released') ||
-             (github.ref != 'refs/heads/main' && steps.changelog-version.outputs.status == 'prereleased')) &&
-            steps.changelog-version.outputs.version || '' }}
+        ${{ steps.qualify-build.outputs.kind == 'publish' && steps.changelog-version.outputs.version || '' }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - id: build-pipeline
-        uses: Arda-cards/gradle-build-pipeline-action@v1
+      - uses: Arda-cards/gradle-toolchain-action@v1
         with:
-          docker_registry: ""
-          gpr_user: ""
-          gpr_key: ""
-          helm_registry: ""
           token: "${{ secrets.GITHUB_TOKEN }}"
+      - id: qualify-build
+        uses: Arda-cards/qualify-build-action@v2
+        with:
+          workflow_name: "context:build"
       - name: "Read version from changelog"
         id: changelog-version
         if: >-
           github.event_name == 'push' &&
-          (github.ref == 'refs/heads/main' || steps.build-pipeline.outputs.kind == 'publish')
+          (github.ref == 'refs/heads/main' || steps.qualify-build.outputs.kind == 'publish')
         uses: denisa/clq-action@v1
         with:
           changeMap: .github/clq/changemap.json
-          mode: ${{ github.ref == 'refs/heads/main' && 'release' || 'feature' }}
+          mode: ${{ (github.ref == 'refs/heads/main' || steps.qualify-build.outputs.target == 'release') && 'release' || 'feature' }}
       - name: "Tag source for release"
         id: tag-release
         if: >-
           github.event_name == 'push' &&
-          github.ref == 'refs/heads/main' &&
+          (github.ref == 'refs/heads/main' || steps.qualify-build.outputs.trigger == 'push_to_release_branch') &&
           steps.changelog-version.outputs.version != '' &&
-          steps.changelog-version.outputs.status == 'released' &&
-          steps.build-pipeline.outputs.kind == 'test'
+          steps.changelog-version.outputs.status == 'released'
         shell: bash
         env:
           RELEASE_TAG: ${{ steps.changelog-version.outputs.tag }}
@@ -58,6 +54,8 @@ jobs:
             fi
           else
             workflow_run="$GITHUB_RUN_ID.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+            git config user.name "$GITHUB_ACTOR"
+            git config user.email "$GITHUB_ACTOR@users.noreply.github.com"
             git tag -a -m "Released by $GITHUB_JOB, $workflow_run" "$RELEASE_TAG" "$GITHUB_SHA"
           fi
           git push origin "refs/tags/$RELEASE_TAG"
