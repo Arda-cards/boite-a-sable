@@ -24,6 +24,12 @@ non-compatible API changes but also DB schema or Kubernetes changes could be tri
 To deploy a feature branch, append user and ticket to version, for example `[1.3.2]` becomes `[1.3.2-dna-45]`
 for user `dna` and ticket `45`. This must, of course, be reversed before merging to main.
 
+## [0.0.6] - 2026-11-30
+
+### Fixed
+
+- Rely more on standard components
+
 ## [0.0.5] - 2026-11-30
 
 ### Fixed
