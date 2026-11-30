@@ -15,7 +15,9 @@ jobs:
       contents: write
     outputs:
       version: >-
-        ${{ steps.published-version.outputs.version || (steps.changelog-version.outputs.status == 'released' && steps.changelog-version.outputs.version || '') }}
+        ${{ ((github.ref == 'refs/heads/main' && steps.changelog-version.outputs.status == 'released') ||
+             (github.ref != 'refs/heads/main' && steps.changelog-version.outputs.status == 'prereleased')) &&
+            steps.changelog-version.outputs.version || '' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,22 +30,15 @@ jobs:
           gpr_key: ""
           helm_registry: ""
           token: "${{ secrets.GITHUB_TOKEN }}"
-      - id: published-version
-        if: steps.build-pipeline.outputs.kind == 'publish'
-        shell: bash
-        run: |
-          version=$(cat build/published-version.txt)
-          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
-      - name: "Read release version from changelog"
+      - name: "Read version from changelog"
         id: changelog-version
         if: >-
-          steps.build-pipeline.outputs.kind == 'test' &&
           github.event_name == 'push' &&
-          github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+          (github.ref == 'refs/heads/main' || steps.build-pipeline.outputs.kind == 'publish')
         uses: denisa/clq-action@v1
         with:
           changeMap: .github/clq/changemap.json
-          mode: release
+          mode: ${{ github.ref == 'refs/heads/main' && 'release' || 'feature' }}
   pre-deploy:
     needs: build
     if: needs.build.outputs.version != ''
