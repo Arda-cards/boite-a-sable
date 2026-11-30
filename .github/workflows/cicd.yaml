@@ -15,7 +15,7 @@ jobs:
       contents: write
     outputs:
       version: >-
-        ${{ steps.qualify-build.outputs.kind == 'publish' && steps.changelog-version.outputs.version || '' }}
+        ${{ steps.qualify-build.outputs.kind == 'publish' && steps.changelog-version.outputs.tag || '' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -91,7 +91,7 @@ jobs:
           slack-bot-token: ${{ secrets.SLACK_DEPLOY_BOT_TOKEN }}
           slack-channel: ${{ vars.SLACK_DEPLOY_CHANNEL }}
           github-token: ${{ github.token }}
-          version: "${{ needs.build.outputs.version }}"
+          tag: "${{ needs.build.outputs.version }}"
   deploy:
     needs: [ build, pre-deploy ]
     strategy:
