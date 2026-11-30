@@ -39,6 +39,37 @@ jobs:
         with:
           changeMap: .github/clq/changemap.json
           mode: ${{ github.ref == 'refs/heads/main' && 'release' || 'feature' }}
+      - name: "Tag source for release"
+        id: tag-release
+        if: >-
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main' &&
+          steps.changelog-version.outputs.version != '' &&
+          steps.changelog-version.outputs.status == 'released' &&
+          steps.build-pipeline.outputs.kind == 'test'
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.changelog-version.outputs.tag }}
+        run: |
+          if tagged_commit=$(git rev-parse --verify --quiet "refs/tags/$RELEASE_TAG^{commit}"); then
+            if [ "$tagged_commit" != "$GITHUB_SHA" ]; then
+              echo "::error::Release tag $RELEASE_TAG points to a different commit"
+              exit 1
+            fi
+          else
+            workflow_run="$GITHUB_RUN_ID.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+            git tag -a -m "Released by $GITHUB_JOB, $workflow_run" "$RELEASE_TAG" "$GITHUB_SHA"
+          fi
+          git push origin "refs/tags/$RELEASE_TAG"
+      - name: "Create GitHub release"
+        if: steps.tag-release.outcome == 'success'
+        uses: ncipollo/release-action@v1
+        with:
+          tag: ${{ steps.changelog-version.outputs.tag }}
+          prerelease: ${{ steps.changelog-version.outputs.status == 'prereleased' }}
+          name: ${{ steps.changelog-version.outputs.name }}
+          body: ${{ steps.changelog-version.outputs.changes }}
+          skipIfReleaseExists: true
   pre-deploy:
     needs: build
     if: needs.build.outputs.version != ''
